@@ -1,0 +1,24 @@
+# environment / caches
+.venv/
+__pycache__/
+*.pyc
+
+# model weights and exports (download instructions in README.md); label files are kept
+*.pt
+*.tflite
+*.onnx
+
+# data, results, runtime state
+samples/
+outputs/
+captures/
+datasets/
+state/
+*.mp4
+*.jsonl
+
+# web interface lives on the cloud server
+web/
+
+# offline wheels built by deploy.sh --wheels
+wheels/
