@@ -19,3 +19,6 @@ state/
 
 # offline wheels built by deploy.sh --wheels
 wheels/
+
+# local demo page (zone editor); never pushed or deployed
+web/
