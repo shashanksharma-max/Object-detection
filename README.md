@@ -59,12 +59,14 @@ for t in test_*.py; do .venv/bin/python $t | tail -1; done      # each: RESULT: 
 
 # On the board: the sender program shares the camera, this one reads its frames
 export NEBULA_API_TOKEN=...    # never commit it
-.venv/bin/python run_camera.py --npu --qnn-opt htp_precision=1 \
-    --width 1920 --height 1080 --fps 15 --rotate 180 \
-    --model models/sh17/yolo9s_1280_float32.tflite \
-    --helmet-model models/ppe26s/yolo26s_ppe_1280_float32.tflite
-# --rotate 180: the camera is mounted upside down, and upside-down people are hardly detected (so faces are
-# not blurred either). Drop it if the sender already turns the picture upright.
+.venv/bin/python run_camera.py --npu --qnn-opt htp_precision=1 --qnn-opt htp_performance_mode=1 \
+    --width 1920 --height 1080 --fps 30 \
+    --model models/sh17/yolo9s_float32.tflite \
+    --helmet-model models/ppe26s/yolo26s_ppe_float32.tflite
+# Measured on the board, whole program with both models:
+#   640 px 14.1 fps | 1280 px (*_1280_*, better on small helmets) 4.2 fps | 1280 px without htp_performance_mode 1.5 fps
+# If the camera is mounted upside down add --rotate 180: upside-down people are hardly detected, so faces are
+# not blurred either.
 
 # laptop: fetch results
 ./deploy.sh --pull             # -> outputs/board/
@@ -72,7 +74,7 @@ export NEBULA_API_TOKEN=...    # never commit it
 
 **Camera input.** Only one program can open the camera. The default `--source shm` reads raw NV12 frames
 that the sender program shares at `/tmp/edge-frames/csi_0` (`--shm-path`). `--width/--height/--fps` must match
-the sender: the frame size is checked on every connect and a mismatch is printed. If the sender is not running or
+the sender: the frame size is checked on every connect and a mismatch is printed (padding rows, 1080 -> 1088, are cut off). If the sender is not running or
 restarts, the program waits and reconnects. `--source camera` opens the camera directly (nothing else may use it).
 
 The output (stream, snapshots, saved video) has the same resolution as the input frames.
@@ -113,7 +115,7 @@ No-go zone + alerts (second model for helmets, left half of the frame as the zon
 # --zone also takes a polygon as 0..1 fractions: --zone 0,0,0.5,0,0.5,1,0,1
 ```
 
-On the board add `--npu --qnn-opt htp_precision=1 --rotate 180` (FP16 on the HTP; the camera is mounted upside down).
+On the board add `--npu --qnn-opt htp_precision=1 --qnn-opt htp_performance_mode=1` (FP16 on the HTP at full speed).
 
 ### Zones from the cloud
 

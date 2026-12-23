@@ -91,7 +91,9 @@ class SharedCamera:
     def __init__(self, path, w, h, fps, should_stop, on_state=lambda live: None):
         self.path, self.w, self.h, self.fps = path, w, h, fps
         self.should_stop, self.on_state = should_stop, on_state
+        self.rows = h  # rows per shared frame, padding included (see _problem)
         self.proc = None
+        self.live = None  # None until the first frame or the first wait
         self.waited = 0.0  # seconds spent without a camera (kept out of the fps figure)
 
     def read(self):
@@ -101,30 +103,34 @@ class SharedCamera:
             if self.proc is None:
                 problem = self._problem()
                 if problem:
-                    if said is None:
-                        self.on_state(False)
+                    self._set_live(False)
                     if problem != said or time.time() - said_at > 30:
                         print(f"[camera] waiting: {problem}", flush=True)
                         said, said_at = problem, time.time()
                     time.sleep(0.5)
                     continue
                 self.proc = subprocess.Popen(
-                    gst_command("shm", self.w, self.h, self.fps, None, False, self.path),
+                    gst_command("shm", self.w, self.rows, self.fps, None, False, self.path),
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
             raw = self._read_frame()
             if raw is not None:
                 if said is not None:
                     self.waited += time.time() - t0
-                    print(f"[camera] receiving frames from {self.path}", flush=True)
-                    self.on_state(True)
-                return np.frombuffer(raw, np.uint8).reshape(self.h, self.w, 3)
+                self._set_live(True)
+                return np.frombuffer(raw, np.uint8).reshape(self.rows, self.w, 3)[:self.h]
             self.close()
             if not self.should_stop():
-                if said is None:
-                    self.on_state(False)
+                self._set_live(False)
                 said, said_at = "the sender stopped sending frames", time.time()
                 print(f"[camera] waiting: {said}", flush=True)
         return None
+
+    def _set_live(self, live):
+        if live != self.live:
+            self.live = live
+            if live:
+                print(f"[camera] receiving frames from {self.path}", flush=True)
+            self.on_state(live)
 
     def _problem(self):
         """Why we cannot read frames right now, or None. Fetches one raw frame to check its size,
@@ -142,13 +148,17 @@ class SharedCamera:
         want = self.w * self.h * 3 // 2
         if got == 0:
             return f"no frames arriving on {self.path}"
-        if got != want:
+        # Qualcomm buffers round the height up to a multiple of 16 or 32 (1080 -> 1088) and shmsink shares them
+        # whole, so take the padded rows as part of the picture and cut them off after decoding.
+        self.rows = next((r for r in (self.h, -(-self.h // 16) * 16, -(-self.h // 32) * 32)
+                          if got == self.w * r * 3 // 2), None)
+        if self.rows is None:
             return (f"frames on {self.path} are {got} bytes, but {self.w}x{self.h} NV12 is {want}: "
                     f"set --width/--height to the sender's size (or it is not tightly packed NV12)")
         return None
 
     def _read_frame(self):
-        need, buf, deadline = self.w * self.h * 3, bytearray(), time.time() + self.STALL_S
+        need, buf, deadline = self.w * self.rows * 3, bytearray(), time.time() + self.STALL_S
         while len(buf) < need:
             if self.should_stop() or time.time() > deadline:
                 return None

@@ -50,9 +50,19 @@ while cam.read() is not None: pass
 check("stops promptly while the sender is frozen", time.time() - t < 3, f"{time.time() - t:.1f} s")
 cam.close(); procs[1].send_signal(signal.SIGCONT); kill(procs[1])
 
-stop = False
+stop, early = False, []
+procs.append(sender()); time.sleep(1)
+cam2 = SharedCamera(SOCK, W, H, FPS, should_stop=lambda: False, on_state=early.append)
+cam2.read(); cam2.read(); cam2.close(); kill(procs[2])
+check("reports live when the sender was already running", early == [True], early)
+
+procs.append(sender(h=1088)); time.sleep(1)  # what the board's camera buffers look like
+cam3 = SharedCamera(SOCK, W, H, FPS, should_stop=lambda: False)
+f = cam3.read(); cam3.close(); kill(procs[3])
+check("cuts off the padding rows (1088 -> 1080)", f.shape == (H, W, 3) and f[-1, -1, 2] > 240, f.shape)
+
 procs.append(sender(w=1280, h=720)); time.sleep(1)
 check("wrong size is reported, not shown garbled", "1382400 bytes" in (cam._problem() or ""), cam._problem())
-kill(procs[2])
+kill(procs[4])
 print("RESULT:", "PASS" if not FAILS else f"FAIL {FAILS}")
 raise SystemExit(1 if FAILS else 0)
