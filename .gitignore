@@ -17,8 +17,5 @@ state/
 *.mp4
 *.jsonl
 
-# web interface lives on the cloud server
-web/
-
 # offline wheels built by deploy.sh --wheels
 wheels/

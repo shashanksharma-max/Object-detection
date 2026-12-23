@@ -19,13 +19,13 @@ board's Hexagon NPU through Qualcomm's QNN TFLite delegate. The camera is the IM
 | `tracker.py` | both | ByteTrack-style person tracker (numpy + scipy) |
 | `safety.py` | both | no-go zone, per-person helmet voting, crowd + no-helmet alerts -> `events.jsonl` + snapshots |
 | `test_safety.py` | both | tests for tracker, zones (several, live edits) and alerts (`RESULT: PASS`) |
-| `test_web_api.py` | both | tests for the zone / events / snapshot API |
+| `test_api.py` | both | tests for the zone / events / snapshot API |
 | `test_privacy.py` | both | tests for blurring and the API (`RESULT: PASS`) |
 | `deploy.sh` | laptop | copy code + int8 models to `ananant-board:~/yolo-model`; `--wheels` for offline board; `--pull` to fetch outputs |
 
 ## Not in this repo
 
-Model weights, sample videos, outputs and the web page live outside git (see `.gitignore`).
+Model weights, sample videos and outputs live outside git (see `.gitignore`).
 Put the weights in `models/` before exporting:
 
 | Folder | Weights | Source | Licence |
@@ -100,23 +100,23 @@ No-go zone + alerts (second model for helmets, left half of the frame as the zon
 
 On the board add `--npu --qnn-opt htp_precision=1 --rotate 180` (FP16 on the HTP; the camera is mounted upside down).
 
-### Zones from the cloud (`--web`)
+### Zones from the cloud
 
-`--web` runs person tracking with zones that come from the API (`PUT /api/v1/zones`) instead of
-`--zone`. The web interface lives on the cloud server and calls this device's API; see `API.md`.
+Whenever the API is on, the device tracks people and takes its zones from the API
+(`PUT /api/v1/zones`); `--zone` seeds one zone from the command line instead. The web interface
+lives on the cloud server and calls this device's API (see `API.md`); the device serves no web page.
 Zones are saved in `state/settings.json` and applied to the running pipeline immediately (renaming a
 zone or changing its limit keeps open alerts; reshaping or deleting a zone closes its alerts).
-If a `web/index.html` exists next to the code it is also served at `/` (local testing only).
 
 ```bash
-.venv/bin/python run_camera.py --web --source samples/crowd_site.mp4 --loop --realtime \
+.venv/bin/python run_camera.py --source samples/crowd_site.mp4 --loop --realtime \
     --width 1920 --height 1080 --fps 15 \
     --model models/sh17/yolo9s_float32.tflite --helmet-model models/ppe26s/yolo26s_ppe_float32.tflite \
-    --events-dir outputs/web_events
+    --events-dir outputs/events
 # laptop CPU: ~7 fps with both models at 640; the *_1280_* models are more accurate on helmets but ~1.5 fps
 ```
 
-Full API reference for the cloud team: [`API.md`](API.md). Tests: `test_web_api.py`.
+Full API reference for the cloud team: [`API.md`](API.md). Tests: `test_api.py`.
 
 ## Laptop baseline (x86 CPU, for comparison with the board)
 

@@ -1,4 +1,4 @@
-"""Tests for the web zone editor API: zones, events, snapshots, page. Run: .venv/bin/python test_web_api.py"""
+"""Tests for the device API: zones, events, snapshots. Run: .venv/bin/python test_api.py"""
 import json, os, sys, tempfile, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -8,10 +8,9 @@ d = tempfile.mkdtemp()
 os.makedirs(os.path.join(d, "snaps"))
 open(os.path.join(d, "snaps", "a-0001.jpg"), "wb").write(b"\xff\xd8jpg")
 open(os.path.join(d, "secret.txt"), "w").write("x")
-web = os.path.join(HERE, "web")
 st = Settings(os.path.join(d, "s.json"), {"face_blur": True, "zones": []})
 srv = ControlServer(st, host="127.0.0.1", port=0, token="tok", events_fn=lambda a: [{"seq": 1}] if a < 1 else [],
-                    snapshot_dir=os.path.join(d, "snaps"), web_dir=web).start()
+                    snapshot_dir=os.path.join(d, "snaps")).start()
 base = f"http://127.0.0.1:{srv.port}"
 FAILS = []
 def req(method, path, body=None, auth=True):
@@ -23,9 +22,8 @@ def req(method, path, body=None, auth=True):
 def check(name, cond):
     print(("ok   " if cond else "FAIL ") + name); cond or FAILS.append(name)
 
-if os.path.exists(os.path.join(web, "index.html")):
-    c, b = req("GET", "/", auth=False); check("page served without token", c == 200 and b"<canvas" in b)
-c, _ = req("GET", "/", auth=False); check("no page -> 404, never a crash", c in (200, 404))
+c, _ = req("GET", "/", auth=False); check("no web page: / needs token", c == 401)
+c, _ = req("GET", "/index.html"); check("no web page: / is 404", c == 404)
 c, _ = req("GET", "/api/v1/zones", auth=False); check("zones need token", c == 401)
 z = {"id": "zone-a", "name": "Gate", "points": [[0, 0], [0.5, 0], [0.5, 1]], "crowd_limit": 3, "no_helmet": True, "color": "#ff0000"}
 c, b = req("PUT", "/api/v1/zones", {"zones": [z]}); check("valid zone saved", c == 200 and json.loads(b)["zones"][0]["name"] == "Gate")

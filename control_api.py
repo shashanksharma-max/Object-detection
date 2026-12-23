@@ -7,15 +7,14 @@ Endpoints (all JSON; auth with `Authorization: Bearer <token>` or `?token=<token
   GET | PUT    /api/v1/zones               zone list, body {"zones": [{"id", "name", "points": [[x, y], ...]
                                            as 0..1 fractions, "crowd_limit": int|null, "no_helmet": bool,
                                            "color": "#rrggbb"}]}
-  GET          /api/v1/events?after=N      events with seq > N (the page polls this)
+  GET          /api/v1/events?after=N      events with seq > N (the cloud polls this)
   GET          /snapshots/<file>.jpg       event snapshots
   GET          /stream.mjpg                post-processed live view (what the web app shows)
-  GET          /                           zone editor page (web/index.html, no token needed: holds no data)
 
 Settings are persisted to a JSON file so a toggle survives a restart.
 
-The web app reaches this API directly on the LAN or through a tunnel; a cloud
-relay can later call Settings.set() the same way without touching the pipeline.
+The web interface runs on the cloud server and calls this API (directly, over a VPN or
+through a tunnel); the device serves no web pages itself.
 """
 import hmac
 import json
@@ -66,7 +65,7 @@ SNAPSHOT_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,96}\.jpg$")
 
 
 def validate_zones(zones):
-    """Check a zone list from the web UI; returns a clean copy or raises ValueError."""
+    """Check a zone list from the cloud; returns a clean copy or raises ValueError."""
     if not isinstance(zones, list) or len(zones) > 16:
         raise ValueError("'zones' must be a list of at most 16 zones")
     out, ids = [], set()
@@ -105,12 +104,11 @@ def validate_zones(zones):
 
 class ControlServer:
     def __init__(self, settings, host="0.0.0.0", port=8080, token=None, cors_origin="*",
-                 status_fn=None, stream_fps=15, jpeg_quality=80, events_fn=None, snapshot_dir=None,
-                 web_dir=None):
+                 status_fn=None, stream_fps=15, jpeg_quality=80, events_fn=None, snapshot_dir=None):
         self.settings, self.token, self.cors_origin = settings, token, cors_origin
         self.status_fn = status_fn or (lambda: {})
         self.events_fn = events_fn or (lambda after: [])
-        self.snapshot_dir, self.web_dir = snapshot_dir, web_dir
+        self.snapshot_dir = snapshot_dir
         self.stream_fps, self.jpeg_quality = stream_fps, jpeg_quality
         self._frame, self._frame_id, self._jpeg, self._jpeg_id = None, 0, None, -1
         self._cond = threading.Condition()
@@ -201,8 +199,6 @@ class ControlServer:
 
             def do_GET(self):
                 url = urlparse(self.path)
-                if url.path in ("/", "/index.html") and srv.web_dir:
-                    return self._file(os.path.join(srv.web_dir, "index.html"), "text/html; charset=utf-8")
                 query = parse_qs(url.query)
                 if not self._authorized(query):
                     return self._json(401, {"error": "unauthorized"})

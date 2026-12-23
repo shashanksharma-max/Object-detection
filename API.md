@@ -9,10 +9,10 @@ format     JSON in and out (except the stream and snapshots)
 auth       Authorization: Bearer <token>      or   ?token=<token>   (for <img>/<video> URLs)
 ```
 
-Start a device with zones driven by the cloud:
+Start a device (zones are driven by the cloud whenever the API is on):
 
 ```bash
-.venv/bin/python run_camera.py --web --api-token "$NEBULA_API_TOKEN" ...   # plus model / camera options
+.venv/bin/python run_camera.py --api-token "$NEBULA_API_TOKEN" ...   # plus model / camera options
 ```
 
 `--api-token` defaults to the `NEBULA_API_TOKEN` environment variable. **Without a token the API is open
@@ -72,7 +72,7 @@ token) or `404` (unknown path / file).
 | `open_alerts` | crowd + no-helmet alerts currently open |
 
 `fps` … `open_alerts` are refreshed once a second and appear about 1 s after start.
-`run_id`, `people`, `zone_counts`, `open_alerts` are present only when zones are enabled (`--web` or `--zone`).
+`run_id`, `people`, `zone_counts`, `open_alerts` are present whenever the API is on (zone tracking runs even before the first zone is set).
 
 ## Face blur
 
@@ -138,7 +138,7 @@ Every alert produces a `start` event and later an `end` event with the same `eve
 {"seq": 4, "type": "crowd_in_zone", "state": "start",
  "event_id": "crowd_in_zone-20261223-000756-0002", "zone_id": "zone-left", "zone": "Left no-go",
  "t": 11.13, "time": "2026-12-23T00:08:07+05:30", "count": 6, "limit": 5, "peak": 6,
- "snapshot": "outputs/web_events/snapshots/crowd_in_zone-20261223-000756-0002.jpg",
+ "snapshot": "outputs/events/snapshots/crowd_in_zone-20261223-000756-0002.jpg",
  "snapshot_url": "/snapshots/crowd_in_zone-20261223-000756-0002.jpg"}
 
 {"seq": 9, "type": "crowd_in_zone", "state": "end",
@@ -153,9 +153,9 @@ Every alert produces a `start` event and later an `end` event with the same `eve
  "event_id": "no_helmet_in_zone-20261223-000756-0001", "zone_id": "zone-left", "zone": "Left no-go",
  "t": 10.2, "time": "2026-12-23T00:08:06+05:30", "track_id": 7,
  "box": [477, 417, 721, 826], "foot": [599, 826],
- "snapshot": "outputs/web_events/snapshots/no_helmet_in_zone-20261223-000756-0001.jpg",
+ "snapshot": "outputs/events/snapshots/no_helmet_in_zone-20261223-000756-0001.jpg",
  "snapshot_url": "/snapshots/no_helmet_in_zone-20261223-000756-0001.jpg",
- "snapshot_crop": "outputs/web_events/snapshots/no_helmet_in_zone-20261223-000756-0001_crop.jpg",
+ "snapshot_crop": "outputs/events/snapshots/no_helmet_in_zone-20261223-000756-0001_crop.jpg",
  "snapshot_crop_url": "/snapshots/no_helmet_in_zone-20261223-000756-0001_crop.jpg"}
 
 {"seq": 3, "type": "no_helmet_in_zone", "state": "end",

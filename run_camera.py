@@ -16,10 +16,10 @@ Face blurring + control API (on by default, port 8080):
   curl -X PUT -H 'Authorization: Bearer SECRET' -d '{"enabled": false}' \
        http://<board-ip>:8080/api/v1/privacy/face-blur              (turn blurring off)
 
-Web zone editor (draw no-go zones in the browser, detection + tracking live):
-  python run_camera.py --web --source samples/crowd_site.mp4 --loop --realtime \
-      --model models/sh17/yolo9s_float32.tflite --helmet-model models/ppe26s/yolo26s_ppe_1280_float32.tflite
-  open  http://localhost:8080/
+Zones come from the cloud through the API (PUT /api/v1/zones, see API.md) whenever the API is on;
+--zone seeds one from the command line instead. Test on a looping video:
+  python run_camera.py --source samples/crowd_site.mp4 --loop --realtime \
+      --model models/sh17/yolo9s_float32.tflite --helmet-model models/ppe26s/yolo26s_ppe_float32.tflite
 
 For testing on a laptop without the Qualcomm camera:
   python run_camera.py --source test --seconds 5
@@ -113,13 +113,9 @@ def main():
                     help="no-go zone: 'left-half', 'right-half' or x1,y1,x2,y2,... as 0..1 fractions")
     ap.add_argument("--crowd-threshold", type=int, default=5, help="crowd alert when MORE than this many are in the zone")
     ap.add_argument("--events-dir", default=str(HERE / "outputs/events"), help="events.jsonl + snapshots/")
-    ap.add_argument("--web", action="store_true",
-                    help="serve the zone editor page at / and track people; zones come from the page (saved in --settings)")
     ap.add_argument("--loop", action="store_true", help="video file: start again at the end")
     ap.add_argument("--realtime", action="store_true", help="video file: never play faster than --fps")
     args = ap.parse_args()
-    if args.web and not args.api_port:
-        raise SystemExit("--web needs the API (--api-port must not be 0)")
 
     delegate = args.delegate or (find_qnn_delegate() if args.npu else None)
     if args.npu and not delegate:
@@ -145,12 +141,12 @@ def main():
     if args.blur_faces is not None:
         settings.set("face_blur", args.blur_faces == "on")
     out_w, out_h = (args.height, args.width) if args.rotate in (90, 270) else (args.width, args.height)
-    if args.zone:  # command-line zone replaces whatever the page saved before
+    if args.zone:  # command-line zone replaces whatever the cloud saved before
         settings.set("zones", validate_zones([{
             "id": "zone-1", "name": "NO-GO ZONE", "points": Zone.fractions(args.zone),
             "crowd_limit": args.crowd_threshold, "no_helmet": True, "color": "#e62828"}]))
     monitor, applied_zones = None, None
-    if args.zone or args.web:
+    if args.zone or args.api_port:  # with the API on, the cloud can add zones at any time
         monitor = SafetyMonitor([], fps=args.fps, out_dir=args.events_dir)
         print(f"zones: {len(settings.get('zones') or [])} from {args.settings} | events -> {monitor.events_path}")
     blurrer = FaceBlurrer(method=args.blur_method, min_score=args.blur_min_score, include_heads=args.blur_heads)
@@ -170,14 +166,10 @@ def main():
             return out
         server = ControlServer(settings, host=args.api_host, port=args.api_port, token=args.api_token,
                                status_fn=lambda: dict(status), events_fn=events_fn,
-                               snapshot_dir=monitor.snap_dir if monitor else None,
-                               web_dir=str(HERE / "web") if args.web else None).start()
+                               snapshot_dir=monitor.snap_dir if monitor else None).start()
         print(f"api: http://{args.api_host}:{server.port}/api/v1/status | stream: /stream.mjpg | "
               f"face blur {'ON' if settings.get('face_blur') else 'OFF'}"
               + ("" if args.api_token else " | [warn] no --api-token: anyone on the network can use the API"))
-        if args.web:
-            host = "localhost" if args.api_host in ("0.0.0.0", "") else args.api_host
-            print(f"zone editor: http://{host}:{server.port}/" + (f"?token={args.api_token}" if args.api_token else ""))
 
     out_dir = HERE / "outputs"
     out_dir.mkdir(exist_ok=True)
@@ -251,7 +243,7 @@ def main():
                 base = frame
             if monitor is not None:
                 zones = settings.get("zones")
-                if zones is not applied_zones:  # changed from the page (Settings.set swaps the list)
+                if zones is not applied_zones:  # changed through the API (Settings.set swaps the list)
                     for e in monitor.set_zones([Zone.from_dict(d, out_w, out_h) for d in zones or []]):
                         print(f"[event] {json.dumps(e)}", flush=True)
                     applied_zones = zones
