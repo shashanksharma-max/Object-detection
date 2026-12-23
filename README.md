@@ -20,8 +20,9 @@ board's Hexagon NPU through Qualcomm's QNN TFLite delegate. The camera is the IM
 | `safety.py` | both | no-go zone, per-person helmet voting, crowd + no-helmet alerts -> `events.jsonl` + snapshots |
 | `test_safety.py` | both | tests for tracker, zones (several, live edits) and alerts (`RESULT: PASS`) |
 | `test_api.py` | both | tests for the zone / events / snapshot API |
+| `test_shm_camera.py` | both | tests for the shared-memory camera input (needs GStreamer's shm plugin) |
 | `test_privacy.py` | both | tests for blurring and the API (`RESULT: PASS`) |
-| `deploy.sh` | laptop | copy code + int8 models to `ananant-board:~/yolo-model`; `--wheels` for offline board; `--pull` to fetch outputs |
+| `deploy.sh` | laptop | copy code, tests + the SH17 and helmet models to `ananant-board:~/yolo-model`; `--wheels` for offline board; `--pull` to fetch outputs |
 
 ## Not in this repo
 
@@ -53,17 +54,31 @@ cd yolo-model
 
 # board  (ssh ananant-board)
 cd ~/yolo-model
-bash setup_board.sh            # venv + checks + NPU smoke test on samples/
-.venv/bin/python run_images.py samples/ --npu --bench 50
-.venv/bin/python run_camera.py --npu --seconds 20 --save-video outputs/live.mp4
-.venv/bin/python run_camera.py --npu --model models/yolo11m_int8.tflite --seconds 20
+bash setup_board.sh            # venv + checks + speed of each model on the NPU
+for t in test_*.py; do .venv/bin/python $t | tail -1; done      # each: RESULT: PASS
+
+# On the board: the sender program shares the camera, this one reads its frames
+export NEBULA_API_TOKEN=...    # never commit it
+.venv/bin/python run_camera.py --npu --qnn-opt htp_precision=1 \
+    --width 1920 --height 1080 --fps 15 --rotate 180 \
+    --model models/sh17/yolo9s_1280_float32.tflite \
+    --helmet-model models/ppe26s/yolo26s_ppe_1280_float32.tflite
+# --rotate 180: the camera is mounted upside down, and upside-down people are hardly detected (so faces are
+# not blurred either). Drop it if the sender already turns the picture upright.
 
 # laptop: fetch results
 ./deploy.sh --pull             # -> outputs/board/
 ```
 
-`run_camera.py` options: `--gbm` if the camera caps fail to negotiate, `--width/--height/--fps`,
-`--conf`, `--save-every N`, `--qnn-opt key=value` (extra QNN delegate options), `--source test|file.mp4`.
+**Camera input.** Only one program can open the camera. The default `--source shm` reads raw NV12 frames
+that the sender program shares at `/tmp/edge-frames/csi_0` (`--shm-path`). `--width/--height/--fps` must match
+the sender: the frame size is checked on every connect and a mismatch is printed. If the sender is not running or
+restarts, the program waits and reconnects. `--source camera` opens the camera directly (nothing else may use it).
+
+The output (stream, snapshots, saved video) has the same resolution as the input frames.
+
+`run_camera.py` options: `--gbm` (with `--source camera`) if the camera caps fail to negotiate, `--width/--height/--fps`,
+`--conf`, `--save-every N`, `--qnn-opt key=value` (extra QNN delegate options), `--source shm|camera|test|file.mp4`.
 
 ## Person / helmet / face model (SH17) + face blurring
 

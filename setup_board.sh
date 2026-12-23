@@ -45,6 +45,9 @@ echo "== camera plugin"
 gst-inspect-1.0 qtiqmmfsrc >/dev/null 2>&1 && echo "  OK   qtiqmmfsrc" || echo "  MISSING qtiqmmfsrc"
 gst-inspect-1.0 videoconvert >/dev/null 2>&1 && echo "  OK   videoconvert" || echo "  MISSING videoconvert"
 
+gst-inspect-1.0 shmsrc >/dev/null 2>&1 && echo "  OK   shmsrc (frames shared by the sender program)" \
+  || echo "  MISSING shmsrc (package gstreamer1.0-plugins-bad): only --source camera will work"
+
 echo "== QNN TFLite delegate (Hexagon NPU)"
 DLG=$(ls /usr/lib/libQnnTFLiteDelegate.so /usr/lib/aarch64-linux-gnu/libQnnTFLiteDelegate.so \
           /usr/lib/qnn/libQnnTFLiteDelegate.so 2>/dev/null | head -1)
@@ -58,5 +61,10 @@ else
   echo "  NOT FOUND - inference will fall back to CPU"
 fi
 
-echo "== smoke test (NPU if available)"
-"$PY" run_images.py samples/ --npu ${DLG:+--delegate "$DLG"} --bench 20 2>&1 | grep -vE "^INFO: Created" | tail -5
+echo "== speed of each model (NPU in FP16 if available, else CPU)"
+for m in models/sh17/yolo9s_float32 models/sh17/yolo9s_1280_float32 \
+         models/ppe26s/yolo26s_ppe_float32 models/ppe26s/yolo26s_ppe_1280_float32; do
+  echo "-- $m"
+  "$PY" run_images.py samples/bus.jpg --model "$m.tflite" --npu ${DLG:+--delegate "$DLG"} \
+      --qnn-opt htp_precision=1 --bench 20 2>&1 | grep -vE "^INFO: Created" | tail -6
+done

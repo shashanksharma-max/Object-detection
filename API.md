@@ -67,6 +67,7 @@ token) or `404` (unknown path / file).
 | `t` | stream time in seconds since start (the `t` used in events) |
 | `frame_size` | `[width, height]` of the processed frame, in pixels; event `box`/`foot` use these pixels |
 | `run_id` | changes every time the pipeline restarts (see Events) |
+| `camera` | `live`, or `waiting` when no frames arrive from the program that shares the camera (the stream then stops and `people` / `zone_counts` keep their last values) |
 | `people` | tracked people visible now |
 | `zone_counts` | people inside each zone now, by zone id |
 | `open_alerts` | crowd + no-helmet alerts currently open |

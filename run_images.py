@@ -27,6 +27,8 @@ def main():
     ap.add_argument("--labels", default=None)
     ap.add_argument("--npu", action="store_true", help="run on the Hexagon NPU (QNN delegate, HTP)")
     ap.add_argument("--delegate", default=None, help="explicit path to libQnnTFLiteDelegate.so")
+    ap.add_argument("--qnn-opt", action="append", default=[], metavar="KEY=VALUE",
+                    help="extra QNN delegate option, e.g. htp_precision=1 (FP16, for float models)")
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--iou", type=float, default=0.45)
     ap.add_argument("--out", default=str(HERE / "outputs"))
@@ -39,7 +41,9 @@ def main():
         if not delegate:
             print("[warn] --npu given but libQnnTFLiteDelegate.so not found; use --delegate PATH")
 
-    det = Detector(args.model, args.labels, delegate=delegate, conf=args.conf, iou=args.iou)
+    qnn_opts = {"backend_type": "htp", **dict(o.split("=", 1) for o in args.qnn_opt)}
+    det = Detector(args.model, args.labels, delegate=delegate, delegate_options=qnn_opts,
+                   conf=args.conf, iou=args.iou)
     print(f"model: {Path(args.model).name}  |  {det.describe()}")
 
     files = []
