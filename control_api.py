@@ -4,6 +4,7 @@ Endpoints (all JSON; auth with `Authorization: Bearer <token>` or `?token=<token
   GET          /api/v1/status              runtime status + current settings
   GET          /api/v1/privacy/face-blur   -> {"enabled": true}
   PUT | POST   /api/v1/privacy/face-blur   body {"enabled": false}
+  GET | PUT    /api/v1/speaker             alert sound on the device's speaker, body {"enabled": true}
   GET | PUT    /api/v1/zones               zone list, body {"zones": [{"id", "name", "points": [[x, y], ...]
                                            as 0..1 fractions, "crowd_limit": int|null, "no_helmet": bool,
                                            "color": "#rrggbb"}]}
@@ -60,6 +61,8 @@ class Settings:
                 os.replace(tmp, self.path)  # atomic: readers never see a half-written file
 
 
+# on/off switches: path -> (settings key, name in the log)
+SWITCHES = {"/api/v1/privacy/face-blur": ("face_blur", "face blur"), "/api/v1/speaker": ("speaker", "speaker")}
 ZONE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 SNAPSHOT_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,96}\.jpg$")
 
@@ -215,8 +218,8 @@ class ControlServer:
                     if not SNAPSHOT_NAME.match(name):  # no paths, no '..': only files in the snapshot folder
                         return self._json(404, {"error": "not found"})
                     return self._file(os.path.join(srv.snapshot_dir, name), "image/jpeg", "max-age=3600")
-                if url.path == "/api/v1/privacy/face-blur":
-                    return self._json(200, {"enabled": bool(srv.settings.get("face_blur"))})
+                if url.path in SWITCHES:
+                    return self._json(200, {"enabled": bool(srv.settings.get(SWITCHES[url.path][0]))})
                 if url.path == "/api/v1/status":
                     return self._json(200, {"settings": srv.settings.snapshot(), **srv.status_fn()})
                 if url.path == "/stream.mjpg":
@@ -235,7 +238,7 @@ class ControlServer:
                     srv.settings.set("zones", zones)
                     print(f"[api] {len(zones)} zone(s) set: {', '.join(z['name'] for z in zones) or '-'}", flush=True)
                     return self._json(200, {"zones": zones})
-                if url.path != "/api/v1/privacy/face-blur":
+                if url.path not in SWITCHES:
                     return self._json(404, {"error": "not found"})
                 try:
                     enabled = self._body().get("enabled")
@@ -243,8 +246,9 @@ class ControlServer:
                     return self._json(400, {"error": "body must be JSON like {\"enabled\": true}"})
                 if not isinstance(enabled, bool):
                     return self._json(400, {"error": "'enabled' must be true or false"})
-                srv.settings.set("face_blur", enabled)
-                print(f"[api] face blur {'ON' if enabled else 'OFF'} (from {self.client_address[0]})", flush=True)
+                key, name = SWITCHES[url.path]
+                srv.settings.set(key, enabled)
+                print(f"[api] {name} {'ON' if enabled else 'OFF'} (from {self.client_address[0]})", flush=True)
                 return self._json(200, {"enabled": enabled})
 
             do_POST = do_PUT

@@ -48,6 +48,7 @@ import numpy as np
 from control_api import ControlServer, Settings, validate_zones
 from privacy import FaceBlurrer
 from safety import SafetyMonitor, Zone
+from siren import Siren
 from yolo_tflite import Detector, draw, find_qnn_delegate
 
 HERE = Path(__file__).resolve().parent
@@ -223,6 +224,9 @@ def main():
                     help="no-go zone: 'left-half', 'right-half' or x1,y1,x2,y2,... as 0..1 fractions")
     ap.add_argument("--crowd-threshold", type=int, default=5, help="crowd alert when MORE than this many are in the zone")
     ap.add_argument("--events-dir", default=str(HERE / "outputs/events"), help="events.jsonl + snapshots/")
+    ap.add_argument("--alert-sound", default=str(HERE / "sounds/alert.mp3"),
+                    help="MP3 played on this machine's speaker while an alert is open; the speaker is off until "
+                         "switched on through the API (PUT /api/v1/speaker)")
     ap.add_argument("--loop", action="store_true", help="video file: start again at the end")
     ap.add_argument("--realtime", action="store_true", help="video file: never play faster than --fps")
     args = ap.parse_args()
@@ -251,7 +255,7 @@ def main():
         det2 = Detector(args.helmet_model, delegate=delegate, delegate_options=qnn_opts,
                         conf=args.helmet_conf, iou=args.iou)
         print(f"helmet model {Path(args.helmet_model).name} | {det2.describe()} | labels {det2.labels}")
-    settings = Settings(args.settings, defaults={"face_blur": True, "zones": []})
+    settings = Settings(args.settings, defaults={"face_blur": True, "speaker": False, "zones": []})
     if args.blur_faces is not None:
         settings.set("face_blur", args.blur_faces == "on")
     out_w, out_h = (args.height, args.width) if args.rotate in (90, 270) else (args.width, args.height)
@@ -263,6 +267,9 @@ def main():
     if args.zone or args.api_port:  # with the API on, the cloud can add zones at any time
         monitor = SafetyMonitor([], fps=args.fps, out_dir=args.events_dir)
         print(f"zones: {len(settings.get('zones') or [])} from {args.settings} | events -> {monitor.events_path}")
+    siren = Siren(args.alert_sound, enabled=lambda: settings.get("speaker")) if monitor is not None else None
+    if siren is not None:
+        print(f"speaker: {'ON' if settings.get('speaker') else 'off'} | {args.alert_sound}")
     blurrer = FaceBlurrer(method=args.blur_method, min_score=args.blur_min_score, include_heads=args.blur_heads)
     rotate = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}.get(args.rotate)
     status = {"model": Path(args.model).name, "backend": det.backend, "fps": 0.0, "infer_ms": 0.0, "frames": 0}
@@ -281,7 +288,8 @@ def main():
                 out.append(e)
             return out
         server = ControlServer(settings, host=args.api_host, port=args.api_port, token=args.api_token,
-                               status_fn=lambda: dict(status), events_fn=events_fn,
+                               status_fn=lambda: {**status, **({"speaker": siren.state()} if siren else {})},
+                               events_fn=events_fn,
                                snapshot_dir=monitor.snap_dir if monitor else None).start()
         print(f"api: http://{args.api_host}:{server.port}/api/v1/status | stream: /stream.mjpg | "
               f"face blur {'ON' if settings.get('face_blur') else 'OFF'}"
@@ -374,6 +382,7 @@ def main():
                           flush=True)
                 for e in monitor.update(base, all_dets + helmet_dets, t_now):
                     print(f"[event] {json.dumps(e)}", flush=True)
+                siren.update(monitor.open_alerts())
             if server is not None or writer is not None or (args.save_every and n % args.save_every == 0):
                 vis = monitor.render(base) if monitor is not None else draw(base, dets)
                 if server is not None:
@@ -414,6 +423,8 @@ def main():
             writer.release()
         if server is not None:
             server.stop()
+        if siren is not None:
+            siren.close()
         if monitor is not None:
             for e in monitor.close_all():
                 print(f"[event] {json.dumps(e)}", flush=True)

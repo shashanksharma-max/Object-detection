@@ -184,6 +184,13 @@ class SafetyMonitor:
         self._log(out)
         return out
 
+    def open_alerts(self):
+        """Alerts open right now for what is in view, one entry per rule and zone: [{"type", "zone"}]."""
+        evs = [c["event"] for c in self.crowd.values() if c["event"] is not None]
+        evs += [m.alert for tr in self.visible if tr.id in self.states
+                for m in self.states[tr.id].zones.values() if m.alert]
+        return [{"type": t, "zone": z} for t, z in dict.fromkeys((e["type"], e["zone"]) for e in evs)]
+
     def _open_events(self, zid):
         c = self.crowd.get(zid)
         evs = [c["event"]] if c and c["event"] is not None else []

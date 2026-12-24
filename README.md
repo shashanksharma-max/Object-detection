@@ -18,8 +18,10 @@ board's Hexagon NPU through Qualcomm's QNN TFLite delegate. The camera is the IM
 | `control_api.py` | both | stdlib HTTP API for the cloud: status, face blur, zones, events, snapshots, MJPEG live view; settings persisted in `state/settings.json` (full reference: `API.md`) |
 | `tracker.py` | both | ByteTrack-style person tracker (numpy + scipy) |
 | `safety.py` | both | no-go zone, per-person helmet voting, crowd + no-helmet alerts -> `events.jsonl` + snapshots |
+| `siren.py` | both | plays `sounds/alert.mp3` on the machine's speaker while an alert is open (off until switched on through the API) |
 | `test_safety.py` | both | tests for tracker, zones (several, live edits) and alerts (`RESULT: PASS`) |
-| `test_api.py` | both | tests for the zone / events / snapshot API |
+| `test_api.py` | both | tests for the zone / events / speaker / snapshot API |
+| `test_siren.py` | both | tests for the alert sound (silent: uses a fake player) |
 | `test_shm_camera.py` | both | tests for the shared-memory camera input (needs GStreamer's shm plugin) |
 | `test_privacy.py` | both | tests for blurring and the API (`RESULT: PASS`) |
 | `deploy.sh` | laptop | copy code, tests + the SH17 and helmet models to `ananant-board:~/yolo-model`; `--wheels` for offline board; `--pull` to fetch outputs |
@@ -116,6 +118,12 @@ No-go zone + alerts (second model for helmets, left half of the frame as the zon
 ```
 
 On the board add `--npu --qnn-opt htp_precision=1 --qnn-opt htp_performance_mode=1` (FP16 on the HTP at full speed).
+
+### Alert sound
+
+`PUT /api/v1/speaker {"enabled": true}` switches the speaker on; it starts off. While an alert is open the
+MP3 plays every 10 s (`--alert-sound other.mp3` for another sound). Needs `ffplay`, `mpg123` or `gst-play-1.0`.
+Tried on the laptop only so far; not on the board's speaker yet.
 
 ### Zones from the cloud
 

@@ -25,6 +25,8 @@ to anyone who can reach the port**, so always set one outside a test bench.
 | GET | `/api/v1/status` | device and pipeline status, current settings, live counts |
 | GET | `/api/v1/privacy/face-blur` | is face blurring on? |
 | PUT / POST | `/api/v1/privacy/face-blur` | turn face blurring on or off |
+| GET | `/api/v1/speaker` | is the alert sound on? |
+| PUT / POST | `/api/v1/speaker` | turn the alert sound on or off |
 | GET | `/api/v1/zones` | current zone list |
 | PUT / POST | `/api/v1/zones` | replace the whole zone list |
 | GET | `/api/v1/events?after=<seq>` | alert events newer than `seq` |
@@ -43,6 +45,7 @@ token) or `404` (unknown path / file).
 {
   "settings": {
     "face_blur": true,
+    "speaker": true,
     "zones": [ { "id": "zone-left", "name": "Left no-go", "points": [[0, 0], [0.5, 0], [0.5, 1], [0, 1]],
                  "crowd_limit": 5, "no_helmet": true, "color": "#e62828" } ]
   },
@@ -56,7 +59,9 @@ token) or `404` (unknown path / file).
   "run_id": "20261223-000756",
   "people": 10,
   "zone_counts": { "zone-left": 4 },
-  "open_alerts": 2
+  "open_alerts": 2,
+  "speaker": { "enabled": true, "playing": true, "alerts": [ { "type": "no_helmet_in_zone", "zone": "Left no-go" } ],
+               "plays": 3, "last_played": "2026-12-24T19:21:19+05:30", "error": null }
 }
 ```
 
@@ -71,6 +76,7 @@ token) or `404` (unknown path / file).
 | `people` | tracked people visible now |
 | `zone_counts` | people inside each zone now, by zone id |
 | `open_alerts` | crowd + no-helmet alerts currently open |
+| `speaker` | `playing`: sound is playing right now; `alerts`: what the current or last sound was for; `plays`: sounds since start; `error`: why the last sound failed, or `null` |
 
 `fps` … `open_alerts` are refreshed once a second and appear about 1 s after start.
 `run_id`, `people`, `zone_counts`, `open_alerts` are present whenever the API is on (zone tracking runs even before the first zone is set).
@@ -84,6 +90,17 @@ PUT  /api/v1/privacy/face-blur          body {"enabled": false}   -> {"enabled":
 
 `enabled` must be a JSON boolean, otherwise `400`. Applies to the live stream and to new snapshots
 from the next frame on, and is remembered across restarts.
+
+## Speaker
+
+```
+GET  /api/v1/speaker                    -> {"enabled": false}
+PUT  /api/v1/speaker                    body {"enabled": true}    -> {"enabled": true}
+```
+
+Plays an MP3 (`--alert-sound`, default `sounds/alert.mp3`) on the device's own speaker when an alert opens,
+and again every 10 s while any alert is open. Several alerts at once make one sound. **Off until switched
+on**; remembered across restarts. Switching it off stops a sound that is playing.
 
 ## Zones
 
