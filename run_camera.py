@@ -227,6 +227,9 @@ def main():
     ap.add_argument("--alert-sound", default=str(HERE / "sounds/alert.mp3"),
                     help="MP3 played on this machine's speaker while an alert is open; the speaker is off until "
                          "switched on through the API (PUT /api/v1/speaker)")
+    ap.add_argument("--speaker", default=None, metavar="NAME",
+                    help="speaker for the alert sound, part of its name is enough (python speakers.py lists them); "
+                         "default: USB, then built-in/wired, then HDMI with a screen; never Bluetooth")
     ap.add_argument("--loop", action="store_true", help="video file: start again at the end")
     ap.add_argument("--realtime", action="store_true", help="video file: never play faster than --fps")
     args = ap.parse_args()
@@ -267,9 +270,13 @@ def main():
     if args.zone or args.api_port:  # with the API on, the cloud can add zones at any time
         monitor = SafetyMonitor([], fps=args.fps, out_dir=args.events_dir)
         print(f"zones: {len(settings.get('zones') or [])} from {args.settings} | events -> {monitor.events_path}")
-    siren = Siren(args.alert_sound, enabled=lambda: settings.get("speaker")) if monitor is not None else None
+    siren = Siren(args.alert_sound, enabled=lambda: settings.get("speaker"),
+                  wanted=args.speaker) if monitor is not None else None
     if siren is not None:
-        print(f"speaker: {'ON' if settings.get('speaker') else 'off'} | {args.alert_sound}")
+        sp = siren.look()
+        print(f"speaker: {'ON' if settings.get('speaker') else 'off'} | "
+              + (f"{sp.label}{' (MUTED or volume 0)' if sp.muted else ''}" if sp else "[warn] no speaker found")
+              + f" | {args.alert_sound}")
     blurrer = FaceBlurrer(method=args.blur_method, min_score=args.blur_min_score, include_heads=args.blur_heads)
     rotate = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}.get(args.rotate)
     status = {"model": Path(args.model).name, "backend": det.backend, "fps": 0.0, "infer_ms": 0.0, "frames": 0}

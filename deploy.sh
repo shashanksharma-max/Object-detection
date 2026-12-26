@@ -18,9 +18,9 @@ if [ "${1:-}" = "--pull" ]; then
   exit 0
 fi
 
-FILES=(yolo_tflite.py run_images.py run_camera.py control_api.py privacy.py tracker.py safety.py siren.py
+FILES=(yolo_tflite.py run_images.py run_camera.py control_api.py privacy.py tracker.py safety.py siren.py speakers.py
        setup_board.sh preview_camera.sh README.md API.md
-       test_api.py test_siren.py test_safety.py test_privacy.py test_shm_camera.py
+       test_api.py test_siren.py test_speakers.py test_safety.py test_privacy.py test_shm_camera.py
        models/sh17/labels.txt models/sh17/yolo9s_float32.tflite models/sh17/yolo9s_1280_float32.tflite
        models/ppe26s/labels.txt models/ppe26s/yolo26s_ppe_float32.tflite models/ppe26s/yolo26s_ppe_1280_float32.tflite
        sounds/alert.mp3

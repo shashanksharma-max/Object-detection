@@ -19,9 +19,10 @@ board's Hexagon NPU through Qualcomm's QNN TFLite delegate. The camera is the IM
 | `tracker.py` | both | ByteTrack-style person tracker (numpy + scipy) |
 | `safety.py` | both | no-go zone, per-person helmet voting, crowd + no-helmet alerts -> `events.jsonl` + snapshots |
 | `siren.py` | both | plays `sounds/alert.mp3` on the machine's speaker while an alert is open (off until switched on through the API) |
+| `speakers.py` | both | finds the machine's speakers and picks one; `python3 speakers.py` lists them without playing anything |
 | `test_safety.py` | both | tests for tracker, zones (several, live edits) and alerts (`RESULT: PASS`) |
 | `test_api.py` | both | tests for the zone / events / speaker / snapshot API |
-| `test_siren.py` | both | tests for the alert sound (silent: uses a fake player) |
+| `test_siren.py`, `test_speakers.py` | both | tests for the alert sound and for choosing the speaker (silent) |
 | `test_shm_camera.py` | both | tests for the shared-memory camera input (needs GStreamer's shm plugin) |
 | `test_privacy.py` | both | tests for blurring and the API (`RESULT: PASS`) |
 | `deploy.sh` | laptop | copy code, tests + the SH17 and helmet models to `ananant-board:~/yolo-model`; `--wheels` for offline board; `--pull` to fetch outputs |
@@ -123,6 +124,16 @@ On the board add `--npu --qnn-opt htp_precision=1 --qnn-opt htp_performance_mode
 
 `PUT /api/v1/speaker {"enabled": true}` switches the speaker on; it starts off. While an alert is open the
 MP3 plays every 10 s (`--alert-sound other.mp3` for another sound). Needs `ffplay`, `mpg123` or `gst-play-1.0`.
+The speaker is found automatically before every sound, so the same command works on every device: USB first, then
+the built-in / wired output, then HDMI with a screen connected. Bluetooth is only used when named. If the choice is
+wrong on a device: `--speaker "part of its name"` (if that speaker is missing, the best other one is used).
+Without a sound server (PulseAudio / PipeWire) the sound cards are used directly; HDMI must then be named too.
+
+```bash
+python3 speakers.py        # lists the speakers and which one would be used; plays nothing
+```
+
+Do one listening test per device: software can't tell whether a speaker is switched on, turned up or wired up.
 Tried on the laptop only so far; not on the board's speaker yet.
 
 ### Zones from the cloud

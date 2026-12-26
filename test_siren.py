@@ -10,6 +10,7 @@ import numpy as np
 
 from safety import SafetyMonitor, Zone
 from siren import Siren
+from speakers import Speaker
 from yolo_tflite import Detection
 
 FAILS = []
@@ -17,6 +18,7 @@ d = tempfile.mkdtemp()
 SOUND = os.path.join(d, "alert.mp3")
 open(SOUND, "wb").write(b"x")
 HELMET = [{"type": "no_helmet_in_zone", "zone": "Gate"}]
+BOX = Speaker("box", "Test Speaker", "usb", "pulse")
 CROWD = [{"type": "crowd_in_zone", "zone": "Gate"}]
 
 
@@ -28,6 +30,7 @@ def check(name, cond):
 def make(name, on=True, seconds=0.2, code=0, **kw):
     """A Siren whose player appends to a log file, waits `seconds` and exits with `code`."""
     log, sw = os.path.join(d, name), {"on": on}
+    kw.setdefault("find", lambda: [BOX])
     s = Siren(SOUND, enabled=lambda: sw["on"],
               command=["sh", "-c", f'echo "$0" >> {log}; exec sleep {seconds}; ' if not code else f"exit {code}"], **kw)
     return s, sw, lambda: len(open(log).readlines()) if os.path.exists(log) else 0
@@ -81,10 +84,17 @@ s, sw, plays = make("broken", code=3)
 s.update(HELMET, now=0)
 wait_done(s)
 check("a failing player is reported", "3" in (s.state()["error"] or ""))
-s = Siren(os.path.join(d, "missing.mp3"), enabled=lambda: True, command=["true"])
+for text in ("No more combinations to try, audio open failed", "ERROR Could not open audio device for playback."):
+    s = Siren(SOUND, enabled=lambda: True, find=lambda: [BOX], command=["sh", "-c", f"echo '{text}' >&2"])
+    s.update(HELMET, now=0)
+    wait_done(s)
+    st = s.state()
+    check(f"speaker can't be opened, player still says success: {text[:20]}...",
+          "Test Speaker" in (st["error"] or "") and st["plays"] == 0 and st["last_played"] is None)
+s = Siren(os.path.join(d, "missing.mp3"), enabled=lambda: True, find=lambda: [BOX], command=["true"])
 s.update(HELMET, now=0)
 check("a missing sound file is reported, not fatal", "missing.mp3" in (s.state()["error"] or "") and s.state()["plays"] == 0)
-s = Siren(SOUND, enabled=lambda: True, command=["no-such-player"])
+s = Siren(SOUND, enabled=lambda: True, find=lambda: [BOX], command=["no-such-player"])
 s.update(HELMET, now=0)
 check("a missing player is reported, not fatal", s.state()["error"] and not s.state()["playing"])
 s, sw, plays = make("hung", seconds=30, max_s=0.1)
@@ -92,6 +102,16 @@ s.update(HELMET, now=0)
 time.sleep(0.2)
 s.update(HELMET, now=1)
 check("a player that hangs is stopped and reported", not s.state()["playing"] and s.state()["error"])
+
+here = []
+s, sw, plays = make("plug", find=lambda: here)
+s.update(HELMET, now=0)
+check("no speaker: reported, nothing played", s.state()["error"] == "no speaker found" and s.state()["output"] is None and plays() == 0)
+here.append(BOX)
+s.update(HELMET, now=10)
+st = s.state()
+check("speaker plugged in later is used without a restart", st["playing"] and st["error"] is None and st["output"]["label"] == "Test Speaker")
+wait_done(s)
 
 # the real rules -> open_alerts() -> speaker
 m = SafetyMonitor(Zone([(0, 0), (640, 0), (640, 720), (0, 720)], name="Gate"), fps=15, out_dir=os.path.join(d, "ev"))

@@ -61,7 +61,8 @@ token) or `404` (unknown path / file).
   "zone_counts": { "zone-left": 4 },
   "open_alerts": 2,
   "speaker": { "enabled": true, "playing": true, "alerts": [ { "type": "no_helmet_in_zone", "zone": "Left no-go" } ],
-               "plays": 3, "last_played": "2026-12-24T19:21:19+05:30", "error": null }
+               "plays": 3, "last_played": "2026-12-24T19:21:19+05:30", "error": null,
+               "output": { "label": "USB Audio Device", "name": "alsa_output.usb-...", "kind": "usb", "muted": false } }
 }
 ```
 
@@ -76,7 +77,7 @@ token) or `404` (unknown path / file).
 | `people` | tracked people visible now |
 | `zone_counts` | people inside each zone now, by zone id |
 | `open_alerts` | crowd + no-helmet alerts currently open |
-| `speaker` | `playing`: sound is playing right now; `alerts`: what the current or last sound was for; `plays`: sounds since start; `error`: why the last sound failed, or `null` |
+| `speaker` | `playing`: sound is playing right now; `alerts`: what the current or last sound was for; `plays`: sounds since start; `error`: why the last sound failed, or `null`; `output`: the speaker found at start or for the last sound (`kind`: `usb`, `wired`, `hdmi`, `bluetooth`; `muted`: muted or volume 0, so nobody hears it), `null` = no speaker found |
 
 `fps` … `open_alerts` are refreshed once a second and appear about 1 s after start.
 `run_id`, `people`, `zone_counts`, `open_alerts` are present whenever the API is on (zone tracking runs even before the first zone is set).
@@ -101,6 +102,10 @@ PUT  /api/v1/speaker                    body {"enabled": true}    -> {"enabled":
 Plays an MP3 (`--alert-sound`, default `sounds/alert.mp3`) on the device's own speaker when an alert opens,
 and again every 10 s while any alert is open. Several alerts at once make one sound. **Off until switched
 on**; remembered across restarts. Switching it off stops a sound that is playing.
+
+The device looks for its speaker before every sound: USB first, then the built-in / wired output, then HDMI
+with a screen connected; never Bluetooth. `--speaker NAME` on the device picks one by name. `playing` means the
+sound was sent to that output, not that somebody heard it (a speaker may be switched off).
 
 ## Zones
 
